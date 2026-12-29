@@ -49,13 +49,13 @@ final class QuickController {
             showPractice()
             return
         }
-        if app.prefs.bool(forKey: "editorUpdate13") {
+        if app.prefs.bool(forKey: "editorUpdate14") {
             app.showPanel()
             return
         }
-        app.prefs.set(true, forKey: "editorUpdate13")
+        app.prefs.set(true, forKey: "editorUpdate14")
         if mode == .ready {
-            app.toast.show("超级剪贴板已更新，粘贴后按 ↓ 可换一条")
+            app.toast.show("普通输入框按 ↓ 换贴，搜索栏先按 ↑ 再按 ↓")
         } else if requested && app.isRecording {
             showPractice()
         } else {
@@ -106,8 +106,8 @@ final class QuickController {
             case .untrusted, .waiting: state = "needsAccessibility"
             case .unavailable: state = "tapUnavailable"
             }
-            if app.prefs.string(forKey: "quickPermission13") != state {
-                app.prefs.set(state, forKey: "quickPermission13")
+            if app.prefs.string(forKey: "quickPermission14") != state {
+                app.prefs.set(state, forKey: "quickPermission14")
             }
         }
         chip.update(value.badge, "arrow.up.arrow.down", value == .ready ? .quiet : .active, "粘贴后换一条 · 练习与设置")
@@ -225,7 +225,7 @@ final class QuickController {
             if AXIsProcessTrusted() {
                 self.blocked = false
                 self.refresh()
-                if self.mode == .ready { self.app.toast.show("已就绪，粘贴后按 ↓ 可换一条") }
+                if self.mode == .ready { self.app.toast.show("换贴已就绪，搜索栏先按 ↑ 再按 ↓") }
             }
         }
         t.tolerance = 0.3
@@ -299,9 +299,9 @@ final class QuickController {
             p.dismiss = { [weak self] in self?.closePractice() }
             practicePanel = p
         }
-        lesson.lesson = PastePractice()
+        lesson.startLesson(search: false)
         app.prefs.set(true, forKey: "quickPasteIntro11")
-        app.prefs.set(true, forKey: "editorUpdate13")
+        app.prefs.set(true, forKey: "editorUpdate14")
         status(mode)
         if !app.testing {
             refresh()
@@ -326,11 +326,13 @@ final class QuickController {
             Int(e.keyCode), command: flags.contains(.command),
             modified: !flags.intersection([.control, .option, .shift]).isEmpty)
         if stroke == .other { return false }
-        if stroke == .cancel && lesson.lesson.choices == nil {
+        if stroke == .cancel && lesson.lesson.choices == nil && !lesson.lesson.showSuggestions {
             closePractice()
             return true
         }
-        if !e.isARepeat || stroke == .up || stroke == .down { lesson.performStroke(stroke) }
+        if !e.isARepeat || stroke == .up || stroke == .down {
+            lesson.performStroke(stroke, held: e.isARepeat)
+        }
         return true
     }
 
@@ -376,13 +378,18 @@ final class QuickController {
                 keys.forget(token)
                 return
             }
-            feedback = capture.before.evidence == .missing ? .late : .waiting
+            feedback =
+                capture.field == .search ? .search : capture.before.evidence == .missing ? .late : .waiting
             let session = InlineSession(token, capture: capture, value: s)
             live = session
             #if !CLIP_TEST
-                if let editor = capture.editor as? InlineAXEditor, editor.needsResolution {
-                    InlineAXEditor.prepare(editor.app, excluded: app.recorder.excluded)
-                    resolve(session, editor: editor)
+                if let editor = capture.editor as? InlineAXEditor {
+                    if editor.needsResolution {
+                        InlineAXEditor.prepare(editor.app, excluded: app.recorder.excluded)
+                        resolve(session, editor: editor)
+                    } else if capture.field == .search {
+                        keys.resolve(token, field: .search, receiver: editor.searchTarget())
+                    }
                 }
             #endif
             DispatchQueue.main.asyncAfter(deadline: .now() + ShortcutFlow.delay + 0.05) { [weak self] in
@@ -421,7 +428,15 @@ final class QuickController {
                 guard let self, let session, let editor, self.valid(session),
                     self.keys.isWaiting(session.id), editor.needsResolution
                 else { return }
-                if editor.sameInput { return }
+                if editor.sameInput {
+                    if self.keys.resolve(
+                        session.id, field: editor.pasteField, receiver: editor.searchTarget()),
+                        editor.pasteField == .search
+                    {
+                        self.feedback = .search
+                    }
+                    return
+                }
                 if ProcessInfo.processInfo.systemUptime - session.started < 0.32 {
                     self.resolve(session, editor: editor)
                 } else {

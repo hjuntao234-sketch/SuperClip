@@ -74,6 +74,7 @@ extension Checks {
         try expect(
             quick.lesson.lesson.sample.hasPrefix("画出") && board.changeCount == before,
             "practice never touches the clipboard")
+        try practiceSearch(quick.lesson)
         quick.closePractice()
         try expect(!quick.keys.running, "isolated check does not install a system hook")
         pc.toggleRecord()
@@ -153,6 +154,7 @@ extension Checks {
         let third = FixtureEditor(board, "", NSRange(location: 0, length: 0))
         try expect(
             third.manualPaste() && third.view.string == "丙", "later ordinary copy supersedes chosen default")
+        try searchChecks()
         try testNativeSemantics()
         try testRules()
         try testInterruptions()

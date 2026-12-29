@@ -107,7 +107,6 @@ final class Checks {
         pc.switchShelf(.all)
         try expect(!pc.direct, "automatic paste starts off")
         try more()
-        try nativeFields()
         try expect(!pc.panel.isVisible && pc.testing, "checks never presented a window")
     }
     func wait(_ msg: String, until ready: () -> Bool) throws {
@@ -141,6 +140,7 @@ final class Checks {
         try viewQuality()
         try verifyInline()
         try verifyComposer()
+        try nativeFields()
     }
     func checkpoints() throws {
         try drain()

@@ -6,6 +6,7 @@ struct PasteCapture {
     let editor: InlineEditor
     let before: PastePoint
     let revision: Int
+    var field: PasteField = .ordinary
 }
 
 #if !CLIP_TEST
@@ -15,6 +16,23 @@ struct PasteCapture {
         private var field: AXUIElement
         let excluded: Set<String>
         private(set) var needsResolution = false
+        private(set) var pasteField: PasteField = .unresolved
+
+        // Snapshot identity, not editable content. The key handler will check this
+        // same focused element before consuming a pair or returning a lone Up.
+        func searchTarget() -> SearchTarget? {
+            guard pasteField == .search, !needsResolution, !blocked else { return nil }
+            let app = self.app
+            let owner = self.owner
+            let field = self.field
+            return SearchTarget(pid: app.processIdentifier) {
+                guard !app.isTerminated, !IsSecureEventInputEnabled(),
+                    NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier,
+                    let current = Self.focus(owner)
+                else { return false }
+                return CFEqual(current, field)
+            }
+        }
         private var blocked = false
         private var initialMarkers: AXTextMarkerRange?
         private var insertionEnd: AXTextMarkerRange?
@@ -80,7 +98,8 @@ struct PasteCapture {
             guard retry else { return nil }
             let end = ProcessInfo.processInfo.systemUptime + 0.12
             var result = [Any]()
-            for name in names {
+            // Optional search hints must never prevent the core field read.
+            for name in names.prefix(Self.names.count) {
                 guard ProcessInfo.processInfo.systemUptime < end else { return nil }
                 var v: CFTypeRef?
                 let status = AXUIElementCopyAttributeValue(element, name as CFString, &v)
@@ -88,6 +107,16 @@ struct PasteCapture {
                     return nil
                 }
                 result.append(v ?? NSNull())
+            }
+            if names.count > Self.names.count, ProcessInfo.processInfo.systemUptime < end {
+                var hints: CFArray?
+                let optional = Array(names.dropFirst(Self.names.count))
+                if AXUIElementCopyMultipleAttributeValues(element, optional as CFArray, [], &hints)
+                    == .success,
+                    let list = hints as? [Any], list.count == optional.count
+                {
+                    result.append(contentsOf: list)
+                }
             }
             return result
         }
@@ -106,8 +135,15 @@ struct PasteCapture {
             kAXNumberOfCharactersAttribute, kAXSelectedTextRangesAttribute, kAXEnabledAttribute,
             "AXSelectedTextMarkerRange", "AXProtectedContent", "AXEditable", "AXDOMInputType",
         ]
+        private static let fieldNames =
+            names + [
+                "AXARIARole", kAXRoleDescriptionAttribute, kAXPlaceholderValueAttribute,
+                kAXIdentifierAttribute, "AXDOMIdentifier", "AXDOMClassList",
+            ]
         private func describe(_ control: AXUIElement, initial: Bool = false) -> InputSupport.Availability {
-            guard let data = Self.values(control, Self.names, retry: !initial),
+            let identifying = initial || needsResolution
+            let names = identifying ? Self.fieldNames : Self.names
+            guard let data = Self.values(control, names, retry: !initial),
                 let role = data[0] as? String
             else { return .pending }
             let pointer = Self.markerRange(data[6] as CFTypeRef)
@@ -120,6 +156,13 @@ struct PasteCapture {
                 selections: ranges?.count ?? 0, selection: main, marker: pointer != nil,
                 count: (data[3] as? NSNumber)?.intValue)
             let state = support.classify()
+            if identifying, case .editable = state {
+                func hint(_ i: Int) -> String { data.indices.contains(i) ? data[i] as? String ?? "" : "" }
+                pasteField = support.pasteField(
+                    aria: hint(10), description: hint(11), placeholder: hint(12),
+                    identifier: hint(13), domIdentifier: hint(14),
+                    classes: data.indices.contains(15) ? data[15] as? [String] ?? [] : [])
+            }
             if case .editable = state, let pointer {
                 hasMarkerSupport = true
                 if initial { initialMarkers = pointer }
@@ -153,7 +196,7 @@ struct PasteCapture {
             }
             if let field { AXUIElementSetMessagingTimeout(field, 0.085) }
             AXUIElementSetMessagingTimeout(owner, 0.065)
-            return PasteCapture(editor: editor, before: before, revision: revision)
+            return PasteCapture(editor: editor, before: before, revision: revision, field: editor.pasteField)
         }
         private var front: Bool {
             !app.isTerminated && !IsSecureEventInputEnabled()

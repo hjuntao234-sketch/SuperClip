@@ -126,13 +126,77 @@ struct PastePractice {
     var sample: String
     var message: String
     var didReplace = false
-    init() {
+    // This local exercise shares the actual shortcut state machine. Its
+    // "suggestions" are fixed strings; it never queries a search service.
+    var searchMode = false
+    var gesture = ShortcutFlow()
+    var suggestion: Int?
+    var showSuggestions = false
+    var suggestions: [String] { [sample + " 怎么挑", sample + " 成熟的季节", sample + " 的产地"] }
+    mutating func stepInSearch(_ stroke: InlineStroke, at time: Double, held: Bool = false) {
+        let decision = gesture.route(stroke, now: time, held: held, field: .search)
+        if decision.up == .release { navigateSuggestion(-1) }
+        if case .hold = decision.up {
+            message = "现在按 ↓ 打开剪贴板"
+            return
+        }
+        if stroke == .paste {
+            paste()
+            suggestion = nil
+            showSuggestions = true
+            message = didReplace ? "下一次粘贴已用上你选的内容" : "单按 ↓ 选搜索建议，先按 ↑ 再按 ↓ 换贴"
+            return
+        }
+        if decision.swallow {
+            for signal in decision.signals {
+                switch signal {
+                case .show:
+                    showSuggestions = false
+                    suggestion = nil
+                    move(1)
+                    message = "这是剪贴板历史，按回车换入选中的文字"
+                case .move(_, let delta): move(delta)
+                case .use:
+                    confirm()
+                    gesture.reset()
+                case .dismiss: cancel()
+                case .prepare: break
+                }
+            }
+            return
+        }
+        switch stroke {
+        case .up: navigateSuggestion(-1)
+        case .down: navigateSuggestion(1)
+        case .confirm:
+            if let suggestion { sample = suggestions[suggestion] }
+            suggestion = nil
+            showSuggestions = false
+            message = "只模拟选中建议，没有发起搜索。按 ⌘V 重新练习"
+        case .cancel:
+            suggestion = nil
+            showSuggestions = false
+            message = "搜索建议已收起。按 ⌘V 重新练习"
+        default: break
+        }
+    }
+    private mutating func navigateSuggestion(_ delta: Int) {
+        showSuggestions = true
+        let n = suggestions.count
+        suggestion = ((suggestion ?? (delta < 0 ? 0 : n - 1)) + delta + n) % n
+        message = "这是搜索建议。按 ⌘V 重新粘贴，再试 ↑ ↓"
+    }
+    init(search: Bool = false) {
+        searchMode = search
         let app = SourceApp(id: "demo", name: "示例")
-        let forms = ["判断函数的单调性。", "画出函数的图像。\n标出它与 x 轴的交点。", "求函数的定义域。", "写出图像的对称轴。"]
+        let forms =
+            search
+            ? ["橘子", "苹果", "蓝莓", "芒果"] : ["判断函数的单调性。", "画出函数的图像。\n标出它与 x 轴的交点。", "求函数的定义域。", "写出图像的对称轴。"]
         seed = forms.map { HistoryItem(.plain($0), source: app) }
         items = seed
         sample = forms[0]
         message = "已模拟 ⌘V，现在按 ↓ 看历史"
+        if search { stepInSearch(.paste, at: ProcessInfo.processInfo.systemUptime) }
     }
     mutating func paste() {
         choices = nil
@@ -200,7 +264,8 @@ enum InlineStatus: Equatable {
 final class PracticeSurface: MovableCanvas {
     let close = ClipButton(), action = ClipButton(), later = ClipButton()
     let paste = ClipButton(), downKey = ClipButton(), upKey = ClipButton(), enter = ClipButton()
-    let reset = ClipButton()
+    let reset = ClipButton(), switchMode = ClipButton()
+    private var pendingUp: Timer?
     var lesson = PastePractice()
     var mode: InlineStatus = .untrusted
     override init(frame: NSRect) {
@@ -216,9 +281,16 @@ final class PracticeSurface: MovableCanvas {
         button(close, "", "xmark", .icon, 508, 11, 33, 33, "收起")
         close.symbolSize = 13
         button(reset, "", "arrow.counterclockwise", .icon, 484, 131, 30, 26, "重置练习")
+        button(switchMode, "试试搜索栏", "magnifyingglass", .soft, 340, 131, 136, 26)
+        switchMode.size = 12
+        switchMode.symbolSize = 12
+        switchMode.tap = { [weak self] in
+            guard let self else { return }
+            self.startLesson(search: !self.lesson.searchMode)
+        }
         reset.tap = { [weak self] in
-            self?.lesson = PastePractice()
-            self?.refresh()
+            guard let self else { return }
+            self.startLesson(search: self.lesson.searchMode)
         }
         button(paste, "⌘V   粘贴", "", .soft, 44, 226, 121, 34)
         button(upKey, "↑", "", .soft, 174, 226, 44, 34, "上一条")
@@ -233,7 +305,30 @@ final class PracticeSurface: MovableCanvas {
         refresh()
     }
     required init?(coder: NSCoder) { fatalError() }
-    func performStroke(_ stroke: InlineStroke) {
+    func startLesson(search: Bool) {
+        pendingUp?.invalidate()
+        pendingUp = nil
+        lesson = PastePractice(search: search)
+        refresh()
+    }
+    func performStroke(_ stroke: InlineStroke, held: Bool = false) {
+        if lesson.searchMode {
+            pendingUp?.invalidate()
+            pendingUp = nil
+            let now = ProcessInfo.processInfo.systemUptime
+            lesson.stepInSearch(stroke, at: now, held: held)
+            if let limit = lesson.gesture.upDeadline {
+                let timer = Timer(timeInterval: max(0, limit - now), repeats: false) { [weak self] _ in
+                    guard let self, self.lesson.gesture.upDeadline == limit else { return }
+                    self.lesson.stepInSearch(.other, at: limit.nextUp)
+                    self.refresh()
+                }
+                pendingUp = timer
+                RunLoop.main.add(timer, forMode: .common)
+            }
+            refresh()
+            return
+        }
         switch stroke {
         case .paste: lesson.paste()
         case .up: lesson.move(-1)
@@ -246,26 +341,36 @@ final class PracticeSurface: MovableCanvas {
     }
     func refresh() {
         let open = lesson.choices != nil
-        paste.update("⌘V   粘贴", "", !open && lesson.didReplace ? .active : .soft)
-        downKey.update(open ? "↓    下一条" : "↓    看历史", "", !open && !lesson.didReplace ? .active : .soft)
-        enter.update("↩    换这条", "", open ? .active : .soft)
-        upKey.isDisabled = !open
-        enter.isDisabled = !open
+        let search = lesson.searchMode
+        let prefix = lesson.gesture.upDeadline != nil
+        let hasSuggestion = lesson.suggestion != nil
+        switchMode.update(search ? "试试普通输入框" : "试试搜索栏", search ? "text.cursor" : "magnifyingglass", .soft)
+        paste.update("⌘V   粘贴", "", !open && (lesson.didReplace || hasSuggestion) ? .active : .soft)
+        upKey.update("↑", "", search && !open && !hasSuggestion && !prefix ? .active : .soft, "向上")
+        let downLabel =
+            open ? "↓    下一条" : !search || prefix ? "↓    看历史" : hasSuggestion ? "↓    下一条" : "↓    看建议"
+        downKey.update(downLabel, "", (!search && !open && !lesson.didReplace) || prefix ? .active : .soft)
+        enter.update(search && !open ? "↩    确认建议" : "↩    换这条", "", open ? .active : .soft)
+        upKey.isDisabled = !open && !search
+        enter.isDisabled = !open && !hasSuggestion
         action.update(mode.button, "", .main)
         later.update(mode == .ready ? "关闭换贴" : mode == .off ? "返回" : "稍后再说", "", .plain)
         needsDisplay = true
-        setAccessibilityLabel("粘贴后按向下键换一条。" + lesson.message + "。" + mode.note)
+        setAccessibilityLabel("普通输入框按向下键换一条，搜索栏先按向上键，再按向下键。" + lesson.message + "。" + mode.note)
     }
     override func draw(_ dirtyRect: NSRect) {
         bounds.fill(.base, r: 22)
         bounds.line(.rim, r: 22)
         ClipLogo.draw(NSRect(x: 26, y: 19, width: 26, height: 26))
         label("超级剪贴板", 61, 32, 144, 15, .ink, .semibold)
-        label("1.3   ·   跨应用换贴", 156, 32, 218, 12.2, .quiet, .medium)
-        label("粘贴后，按 ↓ 换一条", 29, 74, 485, 24, .ink, .semibold)
-        label("用 ↑ ↓ 挑选，按回车替换。下次 ⌘V 会直接粘贴你选的那条。", 30, 105, 504, 13.2, .quiet)
+        label("1.4   ·   跨应用换贴", 156, 32, 218, 12.2, .quiet, .medium)
+        let search = lesson.searchMode
+        label(search ? "搜索栏里，先按 ↑ 再按 ↓" : "粘贴后，按 ↓ 换一条", 29, 74, 485, 24, .ink, .semibold)
+        label(
+            search ? "单按 ↓ 选搜索建议。想换贴，松开 ⌘，在 0.4 秒内连按 ↑ 和 ↓。" : "用 ↑ ↓ 挑选，按回车替换。搜索栏请先按 ↑ 再按 ↓。", 30, 105, 504,
+            13.2, .quiet)
         NSRect(x: 28, y: 124, width: 496, height: 286).fill(.sky, r: 15)
-        label("内置练习   ·   不改动剪贴板", 44, 144, 410, 12, .quiet, .medium)
+        label(search ? "搜索栏练习   ·   不联网" : "内置练习   ·   不改动剪贴板", 44, 144, 286, 12, .quiet, .medium)
         let field = NSRect(x: 43, y: 161, width: 466, height: 54)
         field.fill(.paper, r: 9)
         field.line(.rim, r: 9)
@@ -286,6 +391,18 @@ final class PracticeSurface: MovableCanvas {
             for index in list.visible {
                 let r = NSRect(x: 48, y: 274 + CGFloat(index) * 32, width: 456, height: 31)
                 PopLayout.drawRow(list.items[index], index == list.index, rect: r, practice: true)
+            }
+        } else if lesson.showSuggestions {
+            let card = NSRect(x: 43, y: 270, width: 466, height: 104)
+            card.fill(.paper, r: 10)
+            card.line(.rim, r: 10)
+            for (i, text) in lesson.suggestions.enumerated() {
+                let row = NSRect(x: 48, y: 274 + CGFloat(i) * 32, width: 456, height: 31)
+                let selected = lesson.suggestion == i
+                if selected { row.fill(.hover, r: 7) }
+                glyph("magnifyingglass", CGPoint(x: 65, y: row.midY), 13, .quiet)
+                label(text, 84, row.midY, 295, 13.8, .ink, selected ? .semibold : .regular)
+                label("搜索建议", 399, row.midY, 90, 11.8, .quiet, .regular, .right)
             }
         } else {
             let x: CGFloat = 276
@@ -314,7 +431,7 @@ final class PracticeSurface: MovableCanvas {
         let detail =
             mode == .unavailable
             ? "请允许辅助功能。如果系统另有提示，再检查「输入监控」。"
-            : mode == .ready ? "粘贴后 5 秒内按 ↓。按 Esc 取消，换窗口或继续打字也会收起。" : "只识别换贴按键，核对刚粘贴的文字。密码框和终端跳过。"
+            : mode == .ready ? "粘贴后 5 秒内换贴，Esc 取消。回车确认后，下次 ⌘V 仍用这一条。" : "只识别换贴按键，核对刚粘贴的文字。密码框和终端跳过。"
         label(detail, 31, 464, 495, 12.7, .quiet)
     }
 }

@@ -146,7 +146,7 @@ extension ClipApp {
             menu.divide()
         }
         if started {
-            menu.option("粘贴后按 ↓ 换一条…", symbol: "arrow.up.arrow.down", checked: quick.mode == .ready) {
+            menu.option("粘贴后换一条…", symbol: "arrow.up.arrow.down", checked: quick.mode == .ready) {
                 self.quick.showPractice()
             }
             menu.option("检查换贴状态…", symbol: "checkmark.circle") { self.quick.showFeedback() }
@@ -327,7 +327,7 @@ extension ClipApp {
         let extra = permissionBlocked ? "系统拒绝访问时，请在系统设置中搜索「剪贴板」或「粘贴」，允许此应用读取，再点恢复记录。\n\n" : ""
         let text =
             extra
-            + "在可用的文字输入框里，按 ⌘V 后 5 秒内按 ↓，用 ↑ ↓ 选择，回车只替换刚粘贴的那一段。显示「仅复制」时请手动选中原文后粘贴。下次 ⌘V 会默认使用刚选中的文字。按 Esc 取消。面板顶部可练习和授权。\n\n"
+            + "⌘V 后松开 Command，5 秒内按 ↓ 换贴。识别到搜索栏时，单按 ↓ 选搜索建议，先按 ↑ 再于 0.4 秒内按 ↓ 才打开换贴。列表中用 ↑ ↓ 选择，回车只替换刚粘贴的那一段。显示「仅复制」时请手动选中原文后粘贴。下次 ⌘V 会默认使用刚选中的文字。按 Esc 取消。面板顶部可练习和授权。\n\n"
             + shortcut
             + " 打开历史，输入关键词搜索。用 ↑ ↓ 选择，按回车复制，回到目标窗口按 ⌘V 粘贴。⇧↩ 复制纯文字或文件路径。\n\n点「开始连拷」，回到原应用逐条按 ⌘C。切到目标位置，按 ⌃⌥N 取一条，再按 ⌘V。也可用 ⌘J 加入队列，右键调整顺序。取出后不会自动删除历史。\n\n⌘R 暂停或恢复，⌘D 收藏。来源通过前台应用等信息估计，隐私过滤可能漏判。敏感操作前请暂停。文件只记原位置。\n\n点右上角齿轮或右键菜单栏图标可修改设置。"
         inform(title, text)

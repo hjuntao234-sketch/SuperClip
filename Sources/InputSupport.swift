@@ -76,15 +76,16 @@ extension InputSupport {
 // A single in-memory result, with no text, application names, key codes,
 // document locations or timestamps. Never written to preferences or to disk.
 enum PickerFeedback: String {
-    case idle = "请在同一输入框试一次 ⌘V，松开 Command，在 5 秒内按 ↓。"
+    case idle = "⌘V 后松开 Command，5 秒内按 ↓ 换贴。搜索栏请先按 ↑ 再按 ↓。"
     case unavailable = "未识别到可用输入框。请点进普通文字输入框再试，或直接打开历史。"
     case notRecorded = "这次粘贴的文字没有参与记录。启动、恢复或改动隐私设置后，请重新复制普通文字。"
     case noOtherText = "还没有另一条可选文字。先复制两段不同的普通文字，再试一次。"
     case waiting = "已收到粘贴。松开 Command，在 5 秒内按 ↓，期间不要换窗口或继续打字。"
+    case search = "已识别为搜索栏。单按 ↓ 选搜索建议。换贴请在 ⌘V 后 5 秒内先按 ↑，再于 0.4 秒内按 ↓。"
     case late = "输入框还没报告选区。若无法核对粘贴位置，将只复制你选的内容。"
     case choosing = "已打开候选列表。选择后会先核对原文字和光标。"
     case manual = "输入框没有提供足够的位置证据。回车仅复制，选中原文后可用 ⌘V 手动替换。"
     case dispatched = "选区已核对，已向原输入框请求粘贴。请以输入框实际显示为准。"
     case changed = "文字、焦点或选区已发生变化，已停止替换。"
-    case expired = "已超过 5 秒。再次粘贴后，请松开 Command 再按 ↓。"
+    case expired = "换贴已超时。重新粘贴后，普通输入框按 ↓，搜索栏先按 ↑ 再按 ↓。"
 }

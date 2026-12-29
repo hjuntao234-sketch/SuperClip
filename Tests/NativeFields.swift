@@ -17,7 +17,8 @@ private final class CocoaEditor: ComposerEditor {
     }
     func part(_ range: NSRange) -> String? {
         guard NSMaxRange(range) <= view.string.utf16.count else { return nil }
-        return view.accessibilityString(for: range) ?? view.accessibilityAttributedString(for: range)?.string
+        return view.accessibilityString(for: range)
+            ?? view.accessibilityAttributedString(for: range)?.string
     }
     func select(_ range: NSRange) -> Bool {
         view.setAccessibilitySelectedTextRange(range)
@@ -63,6 +64,10 @@ extension Checks {
             let eligible: Bool
             if case .editable = classification { eligible = true } else { eligible = false }
             try expect(!hidden.isVisible && eligible == allowed, name + " role and protection")
+            let gesture = InputSupport(role: role, subrole: subrole).pasteField()
+            let expected: PasteField =
+                !allowed ? .unresolved : (control is NSSearchField ? .search : .ordinary)
+            try expect(gesture == expected, name + " selects the correct arrow shortcut")
             guard allowed else { continue }
             for empty in [true, false] {
                 let prefix = empty ? "" : "头🌊"

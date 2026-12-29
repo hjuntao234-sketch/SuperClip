@@ -119,66 +119,102 @@ enum InlineSignal: Equatable {
 }
 struct ShortcutFlow {
     static let delay: Double = 5
+    static let pairDelay: Double = 0.4
     enum Phase: Equatable { case none, armed, choosing, applying }
+    enum UpAction: Equatable {
+        case none
+        case hold(until: Double)
+        case release, consume
+    }
+    struct Decision {
+        let swallow: Bool
+        let signals: [InlineSignal]
+        let up: UpAction
+    }
     private(set) var phase: Phase = .none
     private(set) var token = 0
     private(set) var expires: Double = 0
+    private(set) var field: PasteField = .unresolved
+    private(set) var upDeadline: Double?
     var active: Bool { phase != .none }
     mutating func reset() {
         phase = .none
         expires = 0
+        field = .unresolved
+        upDeadline = nil
     }
-    // A native paste always passes. Enter is captured only for a visible selection
-    // or a selection that has already been requested with the first Down.
-    mutating func route(_ stroke: InlineStroke, now: Double, held: Bool = false) -> (
-        swallow: Bool, signals: [InlineSignal]
-    ) {
-        var out = [InlineSignal]()
+    @discardableResult mutating func resolve(_ value: PasteField, for id: Int) -> Bool {
+        guard token == id, phase == .armed, field == .unresolved, value != .unresolved else { return false }
+        field = value
+        return true
+    }
+
+    // A search field owns Down and Return until it receives the deliberate
+    // Up-then-Down gesture. A pending Up is never leaked on a successful pair.
+    mutating func route(
+        _ stroke: InlineStroke, now: Double, held: Bool = false,
+        field target: PasteField = .ordinary
+    ) -> Decision {
+        var signals = [InlineSignal]()
+        var up: UpAction = .none
+        if let limit = upDeadline {
+            upDeadline = nil
+            if now <= limit && stroke == .down && !held {
+                phase = .choosing
+                return Decision(swallow: true, signals: [.show(token)], up: .consume)
+            }
+            // Timeout, repeat or a different key. Return Up before that key.
+            up = .release
+            signals.append(.dismiss(token))
+            reset()
+        }
         if phase == .armed && now > expires {
-            out.append(.dismiss(token))
+            signals.append(.dismiss(token))
             reset()
         }
         if stroke == .paste {
             if active {
-                out.append(.dismiss(token))
+                signals.append(.dismiss(token))
                 reset()
             }
             if !held {
                 token &+= 1
+                field = target
                 phase = .armed
                 expires = now + Self.delay
-                out.append(.prepare(token))
+                signals.append(.prepare(token))
             }
-            return (false, out)
+            return Decision(swallow: false, signals: signals, up: up)
         }
+        var swallow = true
         switch (phase, stroke) {
-        case (.armed, .down) where !held:
+        case (.armed, .up) where field == .search && !held:
+            let limit = min(expires, now + Self.pairDelay)
+            upDeadline = limit
+            up = .hold(until: limit)
+        case (.armed, .down) where field == .ordinary && !held:
             phase = .choosing
-            out.append(.show(token))
-            return (true, out)
+            signals.append(.show(token))
         case (.choosing, .up), (.choosing, .down):
-            out.append(.move(token, stroke == .up ? -1 : 1))
-            return (true, out)
+            signals.append(.move(token, stroke == .up ? -1 : 1))
         case (.choosing, .confirm) where !held:
             phase = .applying
-            out.append(.use(token))
-            return (true, out)
+            signals.append(.use(token))
         case (.choosing, .cancel), (.applying, .cancel):
-            out.append(.dismiss(token))
+            signals.append(.dismiss(token))
             reset()
-            return (true, out)
         case (.applying, .confirm), (.choosing, .confirm):
-            return (true, out)
+            break
         default:
             if active {
-                out.append(.dismiss(token))
+                signals.append(.dismiss(token))
                 reset()
             }
-            return (false, out)
+            swallow = false
         }
+        return Decision(swallow: swallow, signals: signals, up: up)
     }
 }
-
 // Small editor interface shared by the real AX bridge, isolated test views and the built-in practice page.
 // It intentionally has no method that gets or sets a document's entire value.
 protocol InlineEditor: AnyObject {

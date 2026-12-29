@@ -19,7 +19,7 @@ xcrun --sdk macosx --show-sdk-version
 | `./build.sh test` | 在 `.build/` 编译并运行隔离检查，生成 `.build/checks/` 下的示例视图 |
 | `./build.sh all` | 先测试，通过后再构建应用 |
 
-1.3 在 Apple Swift 6.4.2、macOS SDK 27.2 下构建，脚本使用 Swift 5 语言模式。编译完成后请把应用移到固定位置再运行。本地临时签名没有经过 Apple 开发者签名和公证流程。换用新构建前，请先处理好临时队列和仅本次运行的历史，再退出原应用。避免同时运行两个版本争用快捷键。权限失效时参考[换贴排查](troubleshooting.md)。
+1.4 在 Apple Swift 6.4.2、macOS SDK 27.2 下构建，脚本使用 Swift 5 语言模式。编译完成后请把应用移到固定位置再运行。本地临时签名没有经过 Apple 开发者签名和公证流程。换用新构建前，请先处理好临时队列和仅本次运行的历史，再退出原应用。避免同时运行两个版本争用快捷键。权限失效时参考[换贴排查](troubleshooting.md)。
 
 ## 检查的范围
 
@@ -30,9 +30,10 @@ xcrun --sdk macosx --show-sdk-version
 | [Checks.swift](../Tests/Checks.swift) | 首次启动、暂停、隐私过滤、历史与队列、加密存取、独立进程读取测试文件引用 |
 | [QuickChecks.swift](../Tests/QuickChecks.swift) | ⌘V 正常放行、5 秒窗口、列表选择与取消、首行预览和下次粘贴 |
 | [ComposerChecks.swift](../Tests/ComposerChecks.swift) | 模拟网页编辑器、迟到的光标和选区、文本标记、焦点变化、仅复制及中止条件 |
+| [SearchChecks.swift](../Tests/SearchChecks.swift) | 单按 ↓ 与回车放行、↑ 后 ↓ 打开、单按 ↑ 归还、长按、焦点变化、超时、修饰键、搜索栏练习与下一次粘贴 |
 | [NativeFields.swift](../Tests/NativeFields.swift) | 隐藏窗口中的文本框、搜索框、组合框、多行编辑器及密码框识别。前四种控件各检查空白和带选区的文本，包含 Emoji |
 
-1.3 的测试输出为 `PASS 503 checks`。部分系统在测试进程回读自己写入的文件引用时会输出 `sandbox_extension_consume` 提示。测试还会启动独立读取进程，核对文件、目录和原始字节。请同时检查进程退出码、`Peer file consumer` 和最终结果。测试失败时脚本返回非零状态。
+1.4 的测试输出为 `PASS 656 checks`。部分系统在测试进程回读自己写入的文件引用时会输出 `sandbox_extension_consume` 提示。测试还会启动独立读取进程，核对文件、目录和原始字节。请同时检查进程退出码、`Peer file consumer` 和最终结果。测试失败时脚本返回非零状态。
 
 这些检查不覆盖真实设备授权、全局键盘事件传递和每个第三方应用的编辑器。网页和客户端兼容性请分别记录应用版本、输入框类型和实际结果。
 
@@ -44,6 +45,13 @@ xcrun --sdk macosx --show-sdk-version
 2. 按 Esc，检查单行文字还在。再次粘贴，出现列表后选中两行文字并回车，检查仅刚粘贴的一段被替换。下一次 ⌘V 应该出现完整两行文字。
 3. 在一段文字中选中几个字后粘贴。确认换贴保留选区前后内容。再试一次，粘贴后先移动光标，确认原来的替换操作失效。
 4. 暂停记录，复制一个新的虚构短语。恢复记录后确认它没有被补录。检查顺序队列取出一条后，历史中仍然保留这一条。
+5. 在「试试搜索栏」中，先按 ⌘V 再按 ↓，确认出现的是搜索建议。重新按 ⌘V，松开 Command，快速按 ↑ 再按 ↓，确认出现剪贴板历史。单独按 ↑ 并等候片刻，应只移动建议光标。最后在不会发送消息的目标搜索栏里分别复核两条路径。
+
+## 搜索栏的按键处理
+
+[SearchField.swift](../Sources/SearchField.swift) 只为当前这次粘贴判断控件类型。优先看原生 [搜索栏子角色](https://developer.apple.com/documentation/applicationservices/kaxsearchfieldsubrole) 和网页搜索标记。对部分单行控件，也会检查明确的控件标识、角色说明、占位文字和网页类名。它不会按应用名称切换整款应用的按键。仅凭组合框类型或「当前页面在搜索」不足以切换。
+
+[SearchArrows.swift](../Sources/SearchArrows.swift) 对应每次按下和松开。搜索栏中的第一个 ↑ 最多等待约 0.4 秒。成功配对就打开历史。未配对时，仅在原进程和同一输入框仍有焦点时归还 ↑。若另一按键先到，使用 [tapPostEvent](https://developer.apple.com/documentation/coregraphics/cgevent/tappostevent%28_%3A%29) 保持事件顺序。计时器到期时，仅向原进程 [postToPid](https://developer.apple.com/documentation/coregraphics/cgevent/posttopid%28_%3A%29)。测试会把归还动作送进进程内的测试记录器，禁止把测试按键送到任何真实应用。
 
 ## 代码入口
 

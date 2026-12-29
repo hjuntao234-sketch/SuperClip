@@ -11,6 +11,10 @@ A menu bar clipboard manager for Apple silicon Macs. SuperClip is written in Swi
   <img src="docs/images/replaced.png" width="48%" alt="The selected two-line clip after replacement">
 </p>
 
+## Search fields in 1.4
+
+In a recognized search field, **↓** goes to the app's suggestions. To open SuperClip after ⌘V, release Command and press **↑** followed by **↓** within **0.4 seconds**. Complete both keys within the five-second paste window. A lone ↑ may be delayed up to 0.4 seconds and is returned only while the same control is focused. An editor with no recognizable search hints can still use the regular ↓ shortcut. Choose **试试搜索栏** in the built-in practice panel to try both paths without running a search.
+
 ## Build from source
 
 Use an Apple silicon Mac, a native arm64 terminal and the Xcode command line tools with a macOS 15.4 or newer SDK. The deployment target is macOS 14. No external package manager is required.
@@ -25,7 +29,7 @@ open dist
 Move **超级剪贴板.app** to Applications before opening it. The build uses a local ad hoc signature. This release ships source only. Rebuilding can require renewed Accessibility permission. Use `./build.sh test` to run isolated checks in a logged-in Mac desktop session.
 
 1. Try **试用示例** (sample history) or choose **仅本次运行** (session only) and **开始记录** (start recording). Recording starts with your next copy.
-2. For inline replacement, right-click the menu bar icon, open **粘贴后按 ↓ 换一条…** and choose **允许辅助功能…** to grant Accessibility access. You can skip this for manual history. Copy two different ordinary text snippets, then try the shortcut in a blank document.
+2. For inline replacement, right-click the menu bar icon, open **粘贴后换一条…** and choose **允许辅助功能…** to grant Accessibility access. You can skip this for manual history. Copy two different ordinary text snippets, then try the shortcut in a blank document.
 3. Look for the picker before pressing Return. A missing picker can leave the host app in charge of Return, including sending messages. **仅复制** means copy only. Select the pasted text yourself and press ⌘V. Right-click the menu bar icon and choose **检查换贴状态…** for a local status message.
 
 ## History and privacy
