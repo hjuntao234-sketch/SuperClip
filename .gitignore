@@ -1,0 +1,26 @@
+# Local builds, generated previews and caches
+/.build/
+/dist/
+/checks/
+/cache/
+/previous/
+*.app/
+*.dSYM/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+*.log
+*.zip
+
+# Never put credentials, test exports or history in the repository.
+.env
+.env.*
+*.p12
+*.p8
+*.pem
+*.key
+*.mobileprovision
+*.provisionprofile
+*.payload
+history.v*
+*.sqlite*
