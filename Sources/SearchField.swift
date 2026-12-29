@@ -9,11 +9,12 @@ enum PasteField: Equatable {
 }
 
 extension InputSupport {
-    /// The AX bridge supplies these hints together with its bounded role query.
-    /// Strings are examined in place and discarded. A combo box alone is ambiguous.
+    /// Ask for the accessible name only when a safe text control needs it.
+    /// No name, DOM attribute or class is stored in the paste session.
     func pasteField(
         aria: String = "", description: String = "", placeholder: String = "",
-        identifier: String = "", domIdentifier: String = "", classes: [String] = []
+        identifier: String = "", domIdentifier: String = "", classes: [String] = [],
+        labels: () -> [String] = { [] }
     ) -> PasteField {
         guard case .editable = classify() else { return .unresolved }
         if role == "AXSearchField" || subrole == "AXSearchField" || inputType.lowercased() == "search"
@@ -21,7 +22,16 @@ extension InputSupport {
         {
             return .search
         }
-        guard ["AXTextField", "AXComboBox", "AXEditableText"].contains(role) else { return .ordinary }
+        let singleLine = ["AXTextField", "AXComboBox", "AXEditableText"].contains(role)
+        guard singleLine || role == "AXTextArea" else { return .ordinary }
+        // Google exposes a textarea with role=combobox, an empty placeholder,
+        // a localized label and an unstable ID. Some AX bridges omit the name.
+        let combo = role == "AXComboBox" || Self.shortHint(aria) == "combobox"
+        if (combo || role == "AXTextArea") && classes.prefix(16).contains("gLFyf") {
+            return .search
+        }
+        // A placeholder in a multiline comment or document is too weak a hint.
+        guard singleLine else { return Self.matchLabels(labels()) }
         let description = Self.shortHint(description)
         if [
             "search field", "search text field", "search box", "searchbox", "搜索框", "搜索栏", "搜索文本栏",
@@ -51,6 +61,20 @@ extension InputSupport {
             || hint.hasPrefix("search...") || hint.hasPrefix("search:")
         {
             return .search
+        }
+        return Self.matchLabels(labels())
+    }
+
+    private static func matchLabels(_ labels: [String]) -> PasteField {
+        for label in labels.prefix(2) {
+            switch shortHint(label) {
+            case "search", "search box", "search field", "google search", "search google",
+                "搜索", "搜索框", "搜索栏", "google 搜索", "google搜索", "谷歌搜索", "谷歌 搜索",
+                "搜尋", "搜尋框", "搜尋欄", "google 搜尋", "google搜尋", "検索", "google 検索",
+                "address and search bar", "地址栏和搜索栏", "地址和搜索栏", "網址列和搜尋列":
+                return .search
+            default: continue
+            }
         }
         return .ordinary
     }

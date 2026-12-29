@@ -41,6 +41,63 @@ extension Checks {
     }
     func searchChecks() throws {
         let text = InputSupport(role: "AXTextField")
+        let webBox = InputSupport(role: "AXComboBox")
+        try expect(
+            webBox.pasteField(
+                aria: "combobox", placeholder: "", domIdentifier: "random-field",
+                classes: ["gLFyf"]) == .search,
+            "Google Search combo with an empty placeholder and a changing DOM id")
+        try expect(
+            InputSupport(role: "AXTextArea").pasteField(classes: ["gLFyf"]) == .search,
+            "textarea bridge can omit combo role and name")
+        try expect(
+            text.pasteField(aria: "combobox", classes: ["other", "gLFyf"]) == .search,
+            "web combo bridge may use text field role")
+        try expect(
+            webBox.pasteField(classes: ["gLFyf-other"]) == .ordinary,
+            "no partial class match")
+        try expect(
+            webBox.pasteField(aria: "combobox", domIdentifier: "q") == .ordinary,
+            "a generic id and a combo role alone are not a search box")
+        for role in ["AXTextField", "AXComboBox", "AXTextArea", "AXEditableText"] {
+            let field = InputSupport(role: role)
+            for label in ["Search", "搜索", " Google 搜尋 ", "GOOGLE SEARCH", "Google 搜索", "検索"] {
+                try expect(
+                    field.pasteField(labels: { [label] }) == .search, "localized exact label on " + role)
+            }
+            try expect(
+                field.pasteField(labels: { ["", "Search"] }) == .search,
+                "a missing description must not mask the title")
+            for label in [
+                "评论搜索结果", "Comment on Google Search", "选择城市", "Research", "搜索结果",
+                "输入评论", "Searchable", "Search" + String(repeating: " ", count: 200),
+            ] {
+                try expect(field.pasteField(labels: { [label] }) == .ordinary, "ordinary label on " + role)
+            }
+        }
+        var requests = 0
+        func names() -> [String] {
+            requests += 1
+            return ["Search"]
+        }
+        for field in [
+            InputSupport(role: "AXWindow"), InputSupport(role: "AXTextView"),
+            InputSupport(role: "AXGroup", editable: true), InputSupport(role: "AXWebArea", editable: true),
+            InputSupport(role: "AXComboBox", editable: false),
+            InputSupport(role: "AXTextField", subrole: "AXSecureTextField"),
+            InputSupport(role: "AXComboBox", isProtected: true),
+            InputSupport(role: "AXTextArea", inputType: "password"),
+        ] {
+            try expect(
+                field.pasteField(classes: ["gLFyf"], labels: names) != .search && requests == 0,
+                "never request labels for documents, protected or ineligible controls")
+        }
+        try expect(
+            webBox.pasteField(classes: ["gLFyf"], labels: names) == .search && requests == 0,
+            "known web combo needs no additional AX request")
+        try expect(
+            webBox.pasteField(labels: names) == .search && requests == 1,
+            "only one optional label request")
         try expect(
             text.pasteField(classes: ["v-input", "nav-search-input"]) == .search,
             "specific web search field class")
@@ -248,11 +305,11 @@ extension Checks {
             let up = fire(key, false)
             return down && up
         }
-        try arm()
+        try arm(InputSupport(role: "AXComboBox").pasteField(aria: "combobox", labels: { ["Search"] }))
         try expect(
             !fire(kVK_DownArrow) && !fire(kVK_DownArrow, false) && !fire(kVK_Return),
             "normal down and Return both delivered")
-        try arm()
+        try arm(InputSupport(role: "AXTextArea").pasteField(aria: "combobox", classes: ["gLFyf"]))
         try expect(arrows(kVK_UpArrow) && fire(kVK_DownArrow), "initial search chord consumed")
         try expect(
             fire(kVK_DownArrow, true, [], true) && fire(kVK_DownArrow, false),

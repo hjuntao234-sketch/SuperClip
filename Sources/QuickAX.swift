@@ -66,6 +66,13 @@ struct PasteCapture {
                 else { return }
                 let owner = AXUIElementCreateApplication(pid)
                 AXUIElementSetMessagingTimeout(owner, 0.12)
+                if browser {
+                    // Chromium uses an application-role request as an accessibility
+                    // activation signal. Do this off the shortcut path, without
+                    // changing browser preferences or requesting a window title.
+                    var role: CFTypeRef?
+                    _ = AXUIElementCopyAttributeValue(owner, kAXRoleAttribute as CFString, &role)
+                }
                 if electron {
                     var flag: CFTypeRef?
                     let attr = "AXManualAccessibility" as CFString
@@ -140,6 +147,19 @@ struct PasteCapture {
                 "AXARIARole", kAXRoleDescriptionAttribute, kAXPlaceholderValueAttribute,
                 kAXIdentifierAttribute, "AXDOMIdentifier", "AXDOMClassList",
             ]
+        private static let labelNames = [kAXDescriptionAttribute, kAXTitleAttribute]
+        // Only called for a pre-validated editable text field. Either attribute
+        // can be missing, so an error in one slot must not hide the other label.
+        private static func labels(_ field: AXUIElement, initial: Bool) -> [String] {
+            if initial { AXUIElementSetMessagingTimeout(field, 0.012) }
+            defer { if initial { AXUIElementSetMessagingTimeout(field, 0.035) } }
+            var reply: CFArray?
+            guard
+                AXUIElementCopyMultipleAttributeValues(field, labelNames as CFArray, [], &reply) == .success,
+                let values = reply as? [Any], values.count == labelNames.count
+            else { return [] }
+            return values.compactMap { $0 as? String }
+        }
         private func describe(_ control: AXUIElement, initial: Bool = false) -> InputSupport.Availability {
             let identifying = initial || needsResolution
             let names = identifying ? Self.fieldNames : Self.names
@@ -161,7 +181,8 @@ struct PasteCapture {
                 pasteField = support.pasteField(
                     aria: hint(10), description: hint(11), placeholder: hint(12),
                     identifier: hint(13), domIdentifier: hint(14),
-                    classes: data.indices.contains(15) ? data[15] as? [String] ?? [] : [])
+                    classes: data.indices.contains(15) ? data[15] as? [String] ?? [] : [],
+                    labels: { Self.labels(control, initial: initial) })
             }
             if case .editable = state, let pointer {
                 hasMarkerSupport = true
@@ -169,8 +190,8 @@ struct PasteCapture {
             }
             return state
         }
-        // Exactly two bounded reads before forwarding Cmd-V. A timeout may open a
-        // short retry window; it does not give the editor a fictitious caret at 0.
+        // Two bounded reads plus an optional 12 ms label request before Cmd-V.
+        // A timeout must not give the editor a fictitious caret at 0.
         static func capture(excluded: Set<String>, pid: pid_t) -> PasteCapture? {
             guard !IsSecureEventInputEnabled(), let app = NSWorkspace.shared.frontmostApplication,
                 app.processIdentifier != ProcessInfo.processInfo.processIdentifier,

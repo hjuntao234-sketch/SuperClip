@@ -49,11 +49,11 @@ final class QuickController {
             showPractice()
             return
         }
-        if app.prefs.bool(forKey: "editorUpdate14") {
+        if app.prefs.bool(forKey: "editorUpdate141") {
             app.showPanel()
             return
         }
-        app.prefs.set(true, forKey: "editorUpdate14")
+        app.prefs.set(true, forKey: "editorUpdate141")
         if mode == .ready {
             app.toast.show("普通输入框按 ↓ 换贴，搜索栏先按 ↑ 再按 ↓")
         } else if requested && app.isRecording {
@@ -106,8 +106,8 @@ final class QuickController {
             case .untrusted, .waiting: state = "needsAccessibility"
             case .unavailable: state = "tapUnavailable"
             }
-            if app.prefs.string(forKey: "quickPermission14") != state {
-                app.prefs.set(state, forKey: "quickPermission14")
+            if app.prefs.string(forKey: "quickPermission141") != state {
+                app.prefs.set(state, forKey: "quickPermission141")
             }
         }
         chip.update(value.badge, "arrow.up.arrow.down", value == .ready ? .quiet : .active, "粘贴后换一条 · 练习与设置")
@@ -301,7 +301,7 @@ final class QuickController {
         }
         lesson.startLesson(search: false)
         app.prefs.set(true, forKey: "quickPasteIntro11")
-        app.prefs.set(true, forKey: "editorUpdate14")
+        app.prefs.set(true, forKey: "editorUpdate141")
         status(mode)
         if !app.testing {
             refresh()
