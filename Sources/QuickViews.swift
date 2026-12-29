@@ -363,7 +363,7 @@ final class PracticeSurface: MovableCanvas {
         bounds.line(.rim, r: 22)
         ClipLogo.draw(NSRect(x: 26, y: 19, width: 26, height: 26))
         label("超级剪贴板", 61, 32, 144, 15, .ink, .semibold)
-        label("1.4.1   ·   跨应用换贴", 156, 32, 218, 12.2, .quiet, .medium)
+        label("1.4.2   ·   跨应用换贴", 156, 32, 218, 12.2, .quiet, .medium)
         let search = lesson.searchMode
         label(search ? "搜索栏里，先按 ↑ 再按 ↓" : "粘贴后，按 ↓ 换一条", 29, 74, 485, 24, .ink, .semibold)
         label(

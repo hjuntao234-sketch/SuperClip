@@ -69,6 +69,20 @@ extension Checks {
                 !allowed ? .unresolved : (control is NSSearchField ? .search : .ordinary)
             try expect(gesture == expected, name + " selects the correct arrow shortcut")
             guard allowed else { continue }
+            if control is NSTextView {
+                // The center box and Google's home page expose editable text areas
+                // with different accessible names. Exercise the AppKit label path.
+                for (label, expected) in [
+                    ("问问 Google", PasteField.search), ("Search", .search), ("评论", .ordinary),
+                ] {
+                    control.setAccessibilityLabel(label)
+                    let field = InputSupport(role: role, subrole: subrole)
+                    let result = field.pasteField(
+                        chromium: true, labels: { [control.accessibilityLabel() ?? ""] })
+                    try expect(result == expected, "real AppKit text area label " + label)
+                }
+                control.setAccessibilityLabel(nil)
+            }
             for empty in [true, false] {
                 let prefix = empty ? "" : "头🌊"
                 let selected = empty ? "" : "改我"

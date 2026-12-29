@@ -11,11 +11,11 @@ A menu bar clipboard manager for Apple silicon Macs. SuperClip is written in Swi
   <img src="docs/images/replaced.png" width="48%" alt="The selected two-line clip after replacement">
 </p>
 
-## Search fields in 1.4.1
+## Search fields in 1.4.2
 
 In a recognized search field, **↓** goes to the app's suggestions. To open SuperClip after ⌘V, release Command and press **↑** followed by **↓** within **0.4 seconds**. Complete both keys within the five-second paste window. A lone ↑ may be delayed up to 0.4 seconds and is returned only while the same control is focused. An editor with no recognizable search hints can still use the regular ↓ shortcut. Choose **试试搜索栏** in the built-in practice panel to try both paths without running a search.
 
-Version 1.4.1 recognizes more web search fields, including the labeled combo box used on Google Search. Press Up first. Once you press Down on its own, suggestions belong to the site for the rest of that paste. Select the pasted text and paste again to restart.
+Version 1.4.2 recognizes the central “Ask Google” field on Chrome’s New Tab page in addition to the search box on the Google website. The special New Tab labels are checked only in supported Chromium browsers. Press Up first. Once you press Down on its own, suggestions belong to the site for the rest of that paste. Select the pasted text and paste again to restart.
 
 ## Build from source
 

@@ -80,7 +80,7 @@ enum PickerFeedback: String {
     case unavailable = "未识别到可用输入框。请点进普通文字输入框再试，或直接打开历史。"
     case notRecorded = "这次粘贴的文字没有参与记录。启动、恢复或改动隐私设置后，请重新复制普通文字。"
     case noOtherText = "还没有另一条可选文字。先复制两段不同的普通文字，再试一次。"
-    case waiting = "已收到粘贴。松开 Command，在 5 秒内按 ↓，期间不要换窗口或继续打字。"
+    case waiting = "已识别为普通输入框。粘贴后松开 Command，5 秒内按 ↓ 换贴。"
     case search = "已识别为搜索栏。单按 ↓ 选搜索建议。换贴请在 ⌘V 后 5 秒内先按 ↑，再于 0.4 秒内按 ↓。"
     case late = "输入框还没报告选区。若无法核对粘贴位置，将只复制你选的内容。"
     case choosing = "已打开候选列表。选择后会先核对原文字和光标。"

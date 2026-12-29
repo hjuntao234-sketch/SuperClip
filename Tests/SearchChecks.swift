@@ -98,6 +98,7 @@ extension Checks {
         try expect(
             webBox.pasteField(labels: names) == .search && requests == 1,
             "only one optional label request")
+        try newTabSearchChecks()
         try expect(
             text.pasteField(classes: ["v-input", "nav-search-input"]) == .search,
             "specific web search field class")
@@ -217,6 +218,57 @@ extension Checks {
         try searchReplacementChecks()
     }
 
+    func newTabSearchChecks() throws {
+        let chrome = InputSupport.chromiumBrowser("com.google.Chrome")
+        let area = InputSupport(role: "AXTextArea", selection: NSRange(location: 0, length: 0))
+        try expect(
+            chrome && area.pasteField(chromium: chrome, labels: { ["问问 Google"] }) == .search,
+            "Chinese Chrome New Tab center field, empty placeholder")
+        try expect(
+            area.pasteField(chromium: chrome, labels: { ["", "Search"] }) == .search,
+            "Google web homepage continues to work without a class")
+        try expect(
+            area.pasteField(chromium: chrome, labels: { ["搜索"] }) == .search,
+            "localized Google web label")
+        for role in ["AXTextField", "AXComboBox", "AXTextArea", "AXEditableText"] {
+            let candidate = InputSupport(role: role)
+            for hint in [
+                "问问 Google", "问问Google", " 问问\u{a0}Google ", "問問 Google", "詢問 Google",
+                "Ask Google", "Ask Google or type a URL", "问问 Google 或输入网址",
+            ] {
+                try expect(
+                    candidate.pasteField(chromium: chrome, labels: { [hint] }) == .search,
+                    "New Tab accessible label on " + role)
+                try expect(
+                    candidate.pasteField(placeholder: hint, chromium: chrome) == .search,
+                    "New Tab placeholder on " + role)
+            }
+            for other in [
+                "Google", "Google 文档", "Ask Google about this tab", "问问 Google 的用法",
+                "Ask Gemini", "评论", "Ask anything", "输入弹幕",
+            ] {
+                try expect(
+                    candidate.pasteField(placeholder: other, chromium: chrome, labels: { [other] })
+                        == .ordinary,
+                    "unrelated browser field keeps Down, " + role)
+            }
+            try expect(
+                candidate.pasteField(labels: { ["问问 Google"] }) == .ordinary,
+                "New Tab labels are scoped to Chromium browsers")
+        }
+        try expect(
+            InputSupport(role: "AXTextArea", isProtected: true)
+                .pasteField(placeholder: "问问 Google", chromium: chrome, labels: { ["Ask Google"] })
+                == .unresolved,
+            "New Tab label does not override protected status")
+        try expect(
+            InputSupport(role: "AXGroup", editable: true)
+                .pasteField(placeholder: "问问 Google", chromium: chrome) == .ordinary,
+            "an editable page container is not a New Tab search box")
+        try expect(
+            PickerFeedback.waiting.rawValue.contains("普通输入框")
+                && PickerFeedback.search.rawValue.contains("搜索栏"), "feedback identifies the chosen shortcut")
+    }
     func searchReplacementChecks() throws {
         let quick = pc.quick
         try receive("苹果")
@@ -367,6 +419,23 @@ extension Checks {
         try expect(!fire(kVK_DownArrow, true, .maskCommand), "Cmd-Down remains native")
         try arm(.ordinary)
         try expect(arrows(kVK_DownArrow) && arrows(kVK_Return), "ordinary field retains first Down")
+        let newTab = InputSupport(role: "AXTextArea").pasteField(
+            chromium: InputSupport.chromiumBrowser("com.google.Chrome"), labels: { ["问问 Google"] })
+        try arm(newTab)
+        try expect(
+            !fire(kVK_DownArrow) && !fire(kVK_DownArrow, false) && !fire(kVK_Return),
+            "New Tab plain Down, release and Return all stay with Chrome")
+        try arm(newTab)
+        try expect(
+            arrows(kVK_UpArrow) && arrows(kVK_DownArrow) && forwarded.isEmpty,
+            "New Tab pair consumes both keys without changing suggestions")
+        try wait("New Tab picker requested") {
+            signals.contains {
+                if case .show = $0 { return true }
+                return false
+            }
+        }
+        try expect(arrows(kVK_Escape) && !fire(kVK_DownArrow), "Esc restores native suggestions")
         try expect(!keys.running, "test never installed an event tap")
     }
 }

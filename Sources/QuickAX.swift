@@ -182,6 +182,7 @@ struct PasteCapture {
                     aria: hint(10), description: hint(11), placeholder: hint(12),
                     identifier: hint(13), domIdentifier: hint(14),
                     classes: data.indices.contains(15) ? data[15] as? [String] ?? [] : [],
+                    chromium: InputSupport.chromiumBrowser(app.bundleIdentifier ?? ""),
                     labels: { Self.labels(control, initial: initial) })
             }
             if case .editable = state, let pointer {

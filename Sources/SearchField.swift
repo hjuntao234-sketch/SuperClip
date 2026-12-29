@@ -1,7 +1,7 @@
 import Foundation
 
-// Decide the gesture for one paste only. Never inspect the current query,
-// document value, selected text, application name or window title to do so.
+// Decide the gesture for one paste only. The browser hint scopes a small
+// set of New Tab labels. Never read the query, document value or window title.
 enum PasteField: Equatable {
     case ordinary
     case search
@@ -14,7 +14,7 @@ extension InputSupport {
     func pasteField(
         aria: String = "", description: String = "", placeholder: String = "",
         identifier: String = "", domIdentifier: String = "", classes: [String] = [],
-        labels: () -> [String] = { [] }
+        chromium: Bool = false, labels: () -> [String] = { [] }
     ) -> PasteField {
         guard case .editable = classify() else { return .unresolved }
         if role == "AXSearchField" || subrole == "AXSearchField" || inputType.lowercased() == "search"
@@ -30,8 +30,11 @@ extension InputSupport {
         if (combo || role == "AXTextArea") && classes.prefix(16).contains("gLFyf") {
             return .search
         }
+        // Chrome's New Tab page exposes an editable textarea named "Ask Google".
+        // It can have an empty AXPlaceholderValue and no search subrole.
+        if chromium && Self.newTabLabel(placeholder) { return .search }
         // A placeholder in a multiline comment or document is too weak a hint.
-        guard singleLine else { return Self.matchLabels(labels()) }
+        guard singleLine else { return Self.matchLabels(labels(), chromium: chromium) }
         let description = Self.shortHint(description)
         if [
             "search field", "search text field", "search box", "searchbox", "搜索框", "搜索栏", "搜索文本栏",
@@ -62,11 +65,24 @@ extension InputSupport {
         {
             return .search
         }
-        return Self.matchLabels(labels())
+        return Self.matchLabels(labels(), chromium: chromium)
     }
 
-    private static func matchLabels(_ labels: [String]) -> PasteField {
+    private static func newTabLabel(_ value: String) -> Bool {
+        let hint = shortHint(value).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        switch hint {
+        case "问问 google", "问问google", "詢問 google", "詢問google", "問問 google", "問問google",
+            "问问 google 或输入网址", "询问 google 或输入网址", "詢問 google 或輸入網址",
+            "搜索 google 或输入网址", "在 google 上搜索或输入网址", "搜尋 google 或輸入網址",
+            "ask google", "ask google or type a url", "search google or type a url":
+            return true
+        default: return false
+        }
+    }
+
+    private static func matchLabels(_ labels: [String], chromium: Bool) -> PasteField {
         for label in labels.prefix(2) {
+            if chromium && newTabLabel(label) { return .search }
             switch shortHint(label) {
             case "search", "search box", "search field", "google search", "search google",
                 "搜索", "搜索框", "搜索栏", "google 搜索", "google搜索", "谷歌搜索", "谷歌 搜索",
